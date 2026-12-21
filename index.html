@@ -4,9 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#101218">
-  <meta name="description" content="2P Sandbox 3D — dunia sosial kecil untuk dua pemain.">
+  <meta name="description" content="2P Sandbox 3D — dunia 3D third-person untuk dua pemain.">
   <link rel="manifest" href="./manifest.json">
-  <title>2P Sandbox 3D</title>
+  <title>2P Sandbox 3D — Third Person</title>
   <style>
     :root{color-scheme:dark;--bg:#101218;--panel:rgba(20,23,33,.91);--line:#394258;--muted:#aab4c8;--accent:#60a5fa}
     *{box-sizing:border-box}
@@ -33,6 +33,13 @@
     .progress-fill{height:100%;width:0;background:linear-gradient(90deg,#60a5fa,#34d399);transition:width .18s linear}
     #errMsg{color:#fda4af;font-size:13px;overflow-wrap:anywhere}
     #connection{font-size:11px;color:#fbbf24}
+    .control-hint{font-size:11px;color:#aab4c8;margin-top:6px}
+    .world-controls{display:flex;align-items:center;gap:12px;margin-top:9px}
+    #joystick{width:112px;height:112px;flex:0 0 112px;border-radius:50%;border:2px solid #93a4c955;background:radial-gradient(circle,#34405a99,#111827dd);position:relative;touch-action:none;box-shadow:inset 0 0 18px #0008}
+    #stick{width:44px;height:44px;position:absolute;left:32px;top:32px;border-radius:50%;background:linear-gradient(145deg,#93c5fd,#2563eb);border:2px solid #dbeafe;box-shadow:0 4px 14px #0008;pointer-events:none}
+    .world-control-info{display:grid;gap:6px;font-size:12px;color:#cbd5e1}
+    #sceneWrap canvas{touch-action:none}
+    @media(max-width:600px){.world-controls{gap:9px}#joystick{width:104px;height:104px;flex-basis:104px}#stick{left:28px;top:28px}.world-control-info{font-size:11px}}
     @media(max-width:600px){.hud{inset:7px}.card{padding:9px}.row button{padding:8px 9px}.log{max-height:58px}#topCard .row:first-child{font-size:12px}}
   </style>
 </head>
@@ -68,11 +75,18 @@
     </div>
 
     <div class="card">
-      <div class="row">
-        <button onclick="move(-25,0)">Kiri</button><button onclick="move(25,0)">Kanan</button>
-        <button onclick="move(0,-25)">Maju</button><button onclick="move(0,25)">Mundur</button>
-        <button onclick="wave()">Sapa</button>
+      <div class="world-controls">
+        <div id="joystick" aria-label="Joystick gerakan"><div id="stick"></div></div>
+        <div class="world-control-info">
+          <strong>Kontrol dunia</strong>
+          <span>Joystick: gerakkan karakter</span>
+          <span>Geser area 3D: putar kamera</span>
+          <button onclick="resetCamera()">Reset kamera</button>
+          <button onclick="move(-18,0)">Kiri</button><button onclick="move(18,0)">Kanan</button>
+          <button onclick="move(0,-12)">Maju</button><button onclick="move(0,12)">Mundur</button>
+        </div>
       </div>
+      <div class="control-hint">Kamera orang ketiga mengikuti karakter yang kamu gunakan.</div>
       <div class="row" style="margin-top:8px">
         <select id="moveSelect" aria-label="Pilih aktivitas">
           <option value="slow_pace">Jalan santai (20 dtk)</option>
@@ -246,7 +260,7 @@
       catch(e){showError(e.message);}
     };
 
-    function mapCoords(x=180,y=110){return [((x/640)-.5)*15,((y/220)-.5)*9];}
+    function mapCoords(x=180,y=110){return [((x/640)-.5)*28,((y/220)-.5)*18];}
     function getDistance(p1,p2){const [x1,z1]=mapCoords(p1.x,p1.y),[x2,z2]=mapCoords(p2.x,p2.y);return Math.hypot(x2-x1,z2-z1);}
     function activeInfo(){
       const a=room?.active_move;if(!a||!a.endsAt||a.endsAt<=Date.now())return null;
@@ -275,58 +289,47 @@
     // --- Three.js scene ---
     const container=$("sceneWrap"),scene=new THREE.Scene();scene.background=new THREE.Color(0x101218);
     const camera=new THREE.PerspectiveCamera(55,innerWidth/innerHeight,.1,100);
-    const defaultCam=new THREE.Vector3(0,11,14),camTarget=new THREE.Vector3(0,0,0);
+    const defaultCam=new THREE.Vector3(0,8,12),camTarget=new THREE.Vector3(0,1,0);
     camera.position.copy(defaultCam);camera.lookAt(camTarget);
+    // Kamera third-person: yaw diubah dengan swipe pada area 3D.
+    let cameraYaw=0,cameraPitch=0.24,cameraDistance=7.5;
+    let draggingCamera=false,lastPointerX=0,lastPointerY=0;
+    let joystickActive=false,joystickX=0,joystickY=0,lastMoveSync=0;
+    const joystick=$("joystick"),stick=$("stick");
+    window.resetCamera=()=>{cameraYaw=0;cameraPitch=.24;cameraDistance=7.5;};
+    function updateStick(clientX,clientY){
+      const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
+      const max=r.width*.34,dx=clientX-cx,dy=clientY-cy,len=Math.hypot(dx,dy)||1,k=Math.min(1,max/len);
+      joystickX=(dx*k)/max;joystickY=(dy*k)/max;
+      stick.style.transform=`translate(${joystickX*max}px,${joystickY*max}px)`;
+    }
+    joystick.addEventListener("pointerdown",e=>{joystickActive=true;joystick.setPointerCapture(e.pointerId);updateStick(e.clientX,e.clientY);e.preventDefault();});
+    joystick.addEventListener("pointermove",e=>{if(joystickActive)updateStick(e.clientX,e.clientY);});
+    const stopJoystick=()=>{joystickActive=false;joystickX=0;joystickY=0;stick.style.transform="translate(0,0)";};
+    joystick.addEventListener("pointerup",stopJoystick);joystick.addEventListener("pointercancel",stopJoystick);
+    renderer.domElement.addEventListener("pointerdown",e=>{draggingCamera=true;lastPointerX=e.clientX;lastPointerY=e.clientY;});
+    window.addEventListener("pointerup",()=>draggingCamera=false);
+    window.addEventListener("pointercancel",()=>draggingCamera=false);
+    window.addEventListener("pointermove",e=>{
+      if(!draggingCamera)return;
+      const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;
+      lastPointerX=e.clientX;lastPointerY=e.clientY;
+      cameraYaw-=dx*.006;cameraPitch=Math.max(-.05,Math.min(.85,cameraPitch+dy*.004));
+    });
+    renderer.domElement.addEventListener("wheel",e=>{cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));},{passive:true});
     const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);container.appendChild(renderer.domElement);
     scene.add(new THREE.HemisphereLight(0xffffff,0x262936,1.15));
     const light=new THREE.DirectionalLight(0xffffff,1.15);light.position.set(8,14,10);scene.add(light);
     const floorMat=new THREE.MeshStandardMaterial({color:ZONES.jalan.floor,roughness:.88});
-    const floor=new THREE.Mesh(new THREE.BoxGeometry(18,.4,12),floorMat);floor.position.y=-.2;scene.add(floor);
+    const floor=new THREE.Mesh(new THREE.BoxGeometry(32,.4,22),floorMat);floor.position.y=-.2;scene.add(floor);
     const propGroup=new THREE.Group();scene.add(propGroup);
+    function addBox(group,w,h,d,color,x,y,z){
+      const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshStandardMaterial({color,roughness:.85}));
+      m.position.set(x,y,z);group.add(m);return m;
+    }
     function rebuildZoneProps(key){
       propGroup.clear();const cfg=ZONES[key]||ZONES.jalan;floorMat.color.setHex(cfg.floor);
-      const mat=new THREE.MeshStandardMaterial({color:cfg.accent,roughness:.65});
-      if(key==="supermarket"){
-        for(const x of [-5,0,5]){const shelf=new THREE.Mesh(new THREE.BoxGeometry(1.4,2.2,5.5),mat);shelf.position.set(x,1.1,-2.5);propGroup.add(shelf);}
-      }else if(key==="jalan"){
-        for(const x of [-6,0,6]){const pole=new THREE.Mesh(new THREE.CylinderGeometry(.14,.14,3.6,10),mat);pole.position.set(x,1.8,-4.5);propGroup.add(pole);}
-      }else{
-        const sofa=new THREE.Mesh(new THREE.BoxGeometry(5.2,.8,2.1),mat);sofa.position.set(0,.4,-1.2);propGroup.add(sofa);
-      }
-    }
-    function avatar(color){
-      const g=new THREE.Group();
-      const body=new THREE.Mesh(new THREE.CapsuleGeometry(.45,1.1,6,12),new THREE.MeshStandardMaterial({color,roughness:.5}));body.position.y=1;g.add(body);
-      const head=new THREE.Mesh(new THREE.SphereGeometry(.36,14,14),new THREE.MeshStandardMaterial({color:0xfde68a,roughness:.6}));head.position.y=2;g.add(head);
-      const marker=new THREE.Mesh(new THREE.TorusGeometry(.55,.045,8,24),new THREE.MeshBasicMaterial({color}));marker.rotation.x=Math.PI/2;marker.position.y=.06;g.add(marker);
-      return g;
-    }
-    const avP1=avatar(0x4f8cff),avP2=avatar(0xff6b8b);scene.add(avP1,avP2);
-    const waveRing=new THREE.Mesh(new THREE.RingGeometry(.55,.78,28),new THREE.MeshBasicMaterial({color:0x86efac,side:THREE.DoubleSide,transparent:true,opacity:0}));
-    waveRing.rotation.x=-Math.PI/2;waveRing.position.y=.08;scene.add(waveRing);
-    window.addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
-    function animate(t=0){
-      requestAnimationFrame(animate);
-      if(room){
-        const [x1,z1]=mapCoords(room.players.p1.x,room.players.p1.y),[x2,z2]=mapCoords(room.players.p2.x,room.players.p2.y);
-        avP1.position.lerp(new THREE.Vector3(x1,0,z1),.18);avP2.position.lerp(new THREE.Vector3(x2,0,z2),.18);
-        avP1.rotation.y=Math.atan2(x2-x1,z2-z1);avP2.rotation.y=Math.atan2(x1-x2,z1-z2);
-        if(waveAnim>0){waveRing.position.set((x1+x2)/2,.08,(z1+z2)/2);waveRing.scale.setScalar(1+(1-waveAnim)*1.8);waveRing.material.opacity=waveAnim*.8;waveAnim=Math.max(0,waveAnim-.035);}
-        const info=activeInfo(),mx=(x1+x2)/2,mz=(z1+z2)/2;
-        if(info){camera.position.lerp(new THREE.Vector3(mx*.45+Math.sin(t*.0009)*.5,9,mz*.25+11),.035);camTarget.lerp(new THREE.Vector3(mx*.6,1,mz*.6),.05);}
-        else{camera.position.lerp(defaultCam,.04);camTarget.lerp(new THREE.Vector3(0,0,0),.05);}
-        camera.lookAt(camTarget);
-        if(t-lastRender>200){renderHud();lastRender=t;}
-      }
-      renderer.render(scene,camera);
-    }
-    rebuildZoneProps("jalan");animate();
-
-    // Service worker is optional; game remains playable if registration is unavailable.
-    if("serviceWorker" in navigator && location.protocol.startsWith("http")){
-      window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-    }
-  </script>
-</body>
-</html>
+      const pathMat=0xb8b7a8,wood=0x76543a,leaf=0x28734a;
+      if(key==="jalan"){
+        // Jalur taman, rumput, pepohonan, lampu, dan bangk
