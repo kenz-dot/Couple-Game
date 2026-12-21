@@ -116,7 +116,7 @@
     const ROOM_ID = "main-2p";
 
     const ZONES = {
-      jalan:{label:"Taman kota",floor:0x293747,accent:0x60a5fa,npc:["NPC melambaikan tangan","NPC melihat sebentar","NPC melanjutkan aktivitas"]},
+      jalan:{label:"Taman kota",floor:0x477b45,accent:0x60a5fa,npc:["NPC melambaikan tangan","NPC melihat sebentar","NPC melanjutkan aktivitas"]},
       supermarket:{label:"Supermarket",floor:0x343b38,accent:0xfbbf24,npc:["NPC memberi ruang","NPC memanggil staf","NPC kembali berbelanja"]},
       privat:{label:"Ruang santai",floor:0x332b3b,accent:0xc084fc,npc:[]}
     };
@@ -319,8 +319,8 @@
     renderer.domElement.addEventListener("wheel",e=>{cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));},{passive:true});
     const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
     renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);container.appendChild(renderer.domElement);
-    scene.add(new THREE.HemisphereLight(0xffffff,0x262936,1.15));
-    const light=new THREE.DirectionalLight(0xffffff,1.15);light.position.set(8,14,10);scene.add(light);
+    scene.add(new THREE.HemisphereLight(0xeaffdf,0x344a32,1.35));
+    const light=new THREE.DirectionalLight(0xfff4d8,1.25);light.position.set(8,14,10);scene.add(light);
     const floorMat=new THREE.MeshStandardMaterial({color:ZONES.jalan.floor,roughness:.88});
     const floor=new THREE.Mesh(new THREE.BoxGeometry(32,.4,22),floorMat);floor.position.y=-.2;scene.add(floor);
     const propGroup=new THREE.Group();scene.add(propGroup);
@@ -332,4 +332,205 @@
       propGroup.clear();const cfg=ZONES[key]||ZONES.jalan;floorMat.color.setHex(cfg.floor);
       const pathMat=0xb8b7a8,wood=0x76543a,leaf=0x28734a;
       if(key==="jalan"){
-        // Jalur taman, rumput, pepohonan, lampu, dan bangk
+        // Taman kota yang lebih hidup: rumput instanced, jalur, bunga, semak,
+        // pepohonan berlapis, bangku, lampu, batu, dan kolam kecil.
+        const grassGeo=new THREE.ConeGeometry(.045,.34,3);
+        grassGeo.translate(0,.17,0);
+        const grassMat=new THREE.MeshStandardMaterial({color:0x65a94f,roughness:1});
+        const grass=new THREE.InstancedMesh(grassGeo,grassMat,1900);
+        const dummy=new THREE.Object3D();
+        let gi=0;
+        for(let i=0;i<1900;i++){
+          const x=-15+((i*73)%300)/10;
+          const z=-10+((i*47)%200)/10;
+          // Sisakan jalur tengah dan area awal pemain agar tetap terbaca.
+          if(Math.abs(z)<1.9 || (x>-8&&x<1&&z>-2&&z<2)) continue;
+          dummy.position.set(x,.03,z);
+          dummy.rotation.y=(i*2.399)%Math.PI;
+          const sc=.55+((i*17)%70)/100;
+          dummy.scale.set(sc,sc,sc);dummy.updateMatrix();grass.setMatrixAt(gi++,dummy.matrix);
+        }
+        grass.count=gi;propGroup.add(grass);
+
+        const flowerGeo=new THREE.SphereGeometry(.075,6,5);
+        const flowerMats=[0xffd166,0xff8fab,0xffffff,0xc4b5fd].map(c=>new THREE.MeshStandardMaterial({color:c,roughness:.8}));
+        flowerMats.forEach((fm,mi)=>{
+          const flowers=new THREE.InstancedMesh(flowerGeo,fm,55);
+          let n=0;
+          for(let i=0;i<55;i++){
+            const x=-13+((i*37+mi*19)%260)/10,z=-8+((i*29+mi*11)%160)/10;
+            if(Math.abs(z)<2.4)continue;
+            dummy.position.set(x,.16,z);dummy.scale.setScalar(.7+((i*7)%6)/10);dummy.updateMatrix();
+            flowers.setMatrixAt(n++,dummy.matrix);
+          }
+          flowers.count=n;propGroup.add(flowers);
+        });
+
+        // Jalur pedestrian dan tepian rumput.
+        addBox(propGroup,28,.10,3,pathMat,0,.05,0);
+        addBox(propGroup,28,.12,.16,0xd4c7a5,0,.07,-1.62);
+        addBox(propGroup,28,.12,.16,0xd4c7a5,0,.07,1.62);
+
+        // Kolam kecil di sisi taman.
+        const pond=new THREE.Mesh(new THREE.CylinderGeometry(2.05,2.05,.12,32),new THREE.MeshStandardMaterial({color:0x2689a6,roughness:.22,metalness:.12}));
+        pond.scale.z=.72;pond.position.set(-10,.02,5.8);propGroup.add(pond);
+        const rim=new THREE.Mesh(new THREE.TorusGeometry(1.95,.16,8,32),new THREE.MeshStandardMaterial({color:0xb9aa83,roughness:.9}));
+        rim.rotation.x=Math.PI/2;rim.scale.set(1,.72,1);rim.position.set(-10,.12,5.8);propGroup.add(rim);
+
+        // Pepohonan dengan batang dan beberapa lapis tajuk.
+        for(const [x,z] of [[-13,-5],[-9,-6],[-5,-7],[4,-7],[9,-6],[13,-4],[-13,5],[12,6]]){
+          const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.2,.32,2.5,9),new THREE.MeshStandardMaterial({color:0x79502e}));
+          trunk.position.set(x,1.25,z);propGroup.add(trunk);
+          for(let layer=0;layer<3;layer++){
+            const crown=new THREE.Mesh(new THREE.SphereGeometry(1.05-layer*.12,10,8),new THREE.MeshStandardMaterial({color:[0x286b3b,0x347d43,0x438d4c][layer],roughness:1}));
+            crown.position.set(x+(layer-1)*.22,2.45+layer*.48,z);propGroup.add(crown);
+          }
+        }
+
+        // Semak-semak dekoratif.
+        for(const [x,z] of [[-7,-4],[-3,6],[3,6],[7,-4],[11,2],[-12,-1]]){
+          for(let j=0;j<3;j++){
+            const bush=new THREE.Mesh(new THREE.SphereGeometry(.55,8,7),new THREE.MeshStandardMaterial({color:j%2?0x397d42:0x2e713c,roughness:1}));
+            bush.position.set(x+(j-1)*.42,.48,z+(j%2)*.18);propGroup.add(bush);
+          }
+        }
+
+        // Bangku taman dengan dudukan, sandaran, dan kaki.
+        for(const [x,z] of [[-5,-5],[5,5]]){
+          addBox(propGroup,2.5,.16,.65,wood,x,.62,z);
+          addBox(propGroup,2.5,.75,.14,wood,x,1.02,z-.25);
+          for(const dx of [-.95,.95])addBox(propGroup,.13,.62,.13,0x424b55,x+dx,.34,z);
+        }
+
+        // Lampu taman.
+        for(const x of [-12,-7,7,12]){
+          const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.11,3.2,8),new THREE.MeshStandardMaterial({color:0x3b4652,metalness:.5,roughness:.5}));
+          pole.position.set(x,1.6,2.8);propGroup.add(pole);
+          const bulb=new THREE.Mesh(new THREE.SphereGeometry(.2,8,8),new THREE.MeshBasicMaterial({color:0xffe7a3}));
+          bulb.position.set(x,3.25,2.8);propGroup.add(bulb);
+        }
+      }else if(key==="supermarket"){
+        addBox(propGroup,28,.12,20,0x7b8794,0,.06,0);
+        for(const x of [-8,-2,4,10]){
+          addBox(propGroup,1.2,2.1,9,0xe5a83b,x,1.1,-1);
+          for(let y=.55;y<2;y+=.65)addBox(propGroup,1.28,.07,9.05,0x5b4636,x,y,-1);
+        }
+        addBox(propGroup,28,3,.35,0x34445c,0,1.5,-9);
+        addBox(propGroup,28,.25,20,0x56616a,0,3.1,0);
+      }else{
+        addBox(propGroup,10,.5,5,0x8b6a54,0,.25,-2);
+        addBox(propGroup,3,1.2,1.1,0x9b765e,-5,.6,-3);
+        addBox(propGroup,3,1.2,1.1,0x9b765e,5,.6,-3);
+        addBox(propGroup,28,.15,18,0x65536f,0,.08,0);
+      }
+    }
+    function avatar(color){
+      // Model manusia low-poly tingkat medium: bentuk tubuh, pakaian, wajah,
+      // rambut, tangan, sepatu dan sambungan anggota badan.
+      const g=new THREE.Group();
+      const mat=(c,r=.78)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+      const shirt=mat(color), skin=mat(0xd9a77f), skinLight=mat(0xe8bd98);
+      const pants=mat(0x263247), shoe=mat(0x171d29), hair=mat(0x30251f),
+            eye=mat(0x24201e), white=mat(0xf4eee5), trim=mat(0xd7e5f7);
+      const sphere=(r,seg=18,rings=14)=>new THREE.SphereGeometry(r,seg,rings);
+      const add=(geo,material,x,y,z,sx=1,sy=1,sz=1)=>{
+        const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=true;m.receiveShadow=true;g.add(m);return m;
+      };
+      // Sepatu dan kaki
+      const legGeo=new THREE.CapsuleGeometry(.135,.58,5,12);
+      const leftLeg=add(legGeo,pants,-.17,.56,0),rightLeg=add(legGeo,pants,.17,.56,0);
+      const leftShoe=add(new THREE.BoxGeometry(.27,.16,.43),shoe,-.17,.13,.09,1,1,1);
+      const rightShoe=add(new THREE.BoxGeometry(.27,.16,.43),shoe,.17,.13,.09,1,1,1);
+      // Badan dan leher
+      add(new THREE.CapsuleGeometry(.34,.62,6,16),shirt,0,1.36,0,1,1,.78);
+      add(new THREE.SphereGeometry(.35,18,14),shirt,0,1.05,0,1,.72,.78);
+      add(new THREE.CylinderGeometry(.105,.12,.2,14),skin,0,1.83,0);
+      // Kerah baju sederhana
+      add(new THREE.TorusGeometry(.13,.025,8,20),trim,0,1.72,.245,1,1,.8);
+      // Kepala, telinga, rambut
+      add(sphere(.285,22,18),skinLight,0,2.13,0,1,1.08,.94);
+      add(sphere(.29,20,14),hair,0,2.28,-.025,1, .72,1.02);
+      add(new THREE.BoxGeometry(.16,.22,.2),hair,-.235,2.2,-.005);
+      add(new THREE.BoxGeometry(.16,.22,.2),hair,.235,2.2,-.005);
+      add(sphere(.065,12,10),skinLight,-.29,2.12,0);
+      add(sphere(.065,12,10),skinLight,.29,2.12,0);
+      // Mata, alis, hidung dan mulut menghadap arah +Z
+      add(sphere(.032,10,8),white,-.095,2.16,.254,1,1,.55);
+      add(sphere(.032,10,8),white,.095,2.16,.254,1,1,.55);
+      add(sphere(.017,8,6),eye,-.09,2.16,.274,1,1,.5);
+      add(sphere(.017,8,6),eye,.10,2.16,.274,1,1,.5);
+      add(new THREE.BoxGeometry(.075,.018,.025),hair,-.095,2.215,.25);
+      add(new THREE.BoxGeometry(.075,.018,.025),hair,.095,2.215,.25);
+      add(new THREE.ConeGeometry(.035,.09,10),skin,0,2.095,.29);
+      add(new THREE.BoxGeometry(.09,.014,.018),mat(0x8f4f50),0,2.015,.258);
+      // Lengan dan telapak tangan
+      const armGeo=new THREE.CapsuleGeometry(.105,.48,5,12);
+      const leftArm=add(armGeo,shirt,-.43,1.35,0,1,1,.92);
+      const rightArm=add(armGeo,shirt,.43,1.35,0,1,1,.92);
+      leftArm.rotation.z=-.12;rightArm.rotation.z=.12;
+      add(new THREE.CapsuleGeometry(.085,.12,4,10),skin,-.46,.99,.015);
+      add(new THREE.CapsuleGeometry(.085,.12,4,10),skin,.46,.99,.015);
+      // Detail manset dan garis pakaian
+      add(new THREE.TorusGeometry(.105,.018,7,16),trim,-.43,1.08,0);
+      add(new THREE.TorusGeometry(.105,.018,7,16),trim,.43,1.08,0);
+      const marker=new THREE.Mesh(new THREE.TorusGeometry(.48,.035,8,24),new THREE.MeshBasicMaterial({color}));
+      marker.rotation.x=Math.PI/2;marker.position.y=.05;g.add(marker);
+      g.userData.limbs={leftArm,rightArm,leftLeg,rightLeg,leftShoe,rightShoe};
+      return g;
+    }
+    const avP1=avatar(0x4f8cff),avP2=avatar(0xff6b8b);scene.add(avP1,avP2);
+    const waveRing=new THREE.Mesh(new THREE.RingGeometry(.55,.78,28),new THREE.MeshBasicMaterial({color:0x86efac,side:THREE.DoubleSide,transparent:true,opacity:0}));
+    waveRing.rotation.x=-Math.PI/2;waveRing.position.y=.08;scene.add(waveRing);
+    window.addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+    function animate(t=0){
+      requestAnimationFrame(animate);
+      const dt=Math.min(.05,(t-(animate.last||t))/1000);animate.last=t;
+      if(room){
+        const mine=room.players[myRole],otherRole=myRole==="p1"?"p2":"p1";
+        // Gerak joystick relatif terhadap arah kamera.
+        if(joystickActive && (Math.abs(joystickX)+Math.abs(joystickY)>.08)){
+          const speed=4.2*dt,forwardX=-Math.sin(cameraYaw),forwardZ=-Math.cos(cameraYaw);
+          const rightX=Math.cos(cameraYaw),rightZ=-Math.sin(cameraYaw);
+          const wx=(rightX*joystickX+forwardX*(-joystickY))*speed;
+          const wz=(rightZ*joystickX+forwardZ*(-joystickY))*speed;
+          mine.x=Math.max(0,Math.min(640,(mine.x||180)+(wx/28)*640));
+          mine.y=Math.max(0,Math.min(220,(mine.y||110)+(wz/18)*220));
+          if(t-lastMoveSync>220){
+            lastMoveSync=t;
+            const players={...room.players,[myRole]:{...mine}};
+            saveRoom({players}).catch(e=>setConnection(e.message,"#fda4af"));
+          }
+        }
+        const [x1,z1]=mapCoords(room.players.p1.x,room.players.p1.y),[x2,z2]=mapCoords(room.players.p2.x,room.players.p2.y);
+        avP1.position.lerp(new THREE.Vector3(x1,0,z1),.22);avP2.position.lerp(new THREE.Vector3(x2,0,z2),.22);
+        const active=myRole==="p1"?avP1:avP2,other=myRole==="p1"?avP2:avP1;
+        const info=activeInfo();
+        const target=active.position.clone().add(new THREE.Vector3(0,1.15,0));
+        const horizontal=Math.cos(cameraPitch)*cameraDistance,vertical=Math.sin(cameraPitch)*cameraDistance+1.2;
+        const desired=new THREE.Vector3(
+          active.position.x+Math.sin(cameraYaw)*horizontal,
+          vertical,
+          active.position.z+Math.cos(cameraYaw)*horizontal
+        );
+        camera.position.lerp(desired,.12);camTarget.lerp(target,.16);camera.lookAt(camTarget);
+        const limbs=active.userData.limbs;
+        if(limbs){
+          const moving=joystickActive?Math.min(1,Math.hypot(joystickX,joystickY)):0;
+          const swing=Math.sin(t*.012)*.55*moving;
+          limbs.leftLeg.rotation.x=swing;limbs.rightLeg.rotation.x=-swing;
+          limbs.leftArm.rotation.x=-swing*.55;limbs.rightArm.rotation.x=swing*.55;
+        }
+        if(waveAnim>0){waveRing.position.set((x1+x2)/2,.08,(z1+z2)/2);waveRing.scale.setScalar(1+(1-waveAnim)*1.8);waveRing.material.opacity=waveAnim*.8;waveAnim=Math.max(0,waveAnim-.035);}
+        if(t-lastRender>250){renderHud();lastRender=t;}
+      }
+      renderer.render(scene,camera);
+    }
+    rebuildZoneProps("jalan");animate();
+
+    // Service worker is optional; game remains playable if registration is unavailable.
+    if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+      window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+    }
+  </script>
+</body>
+</html>
