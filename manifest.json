@@ -1,0 +1,11 @@
+{
+  "name": "2P Sandbox 3D",
+  "short_name": "2P Sandbox",
+  "description": "Dunia sosial 3D untuk dua pemain.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101218",
+  "theme_color": "#101218",
+  "orientation": "any"
+}
