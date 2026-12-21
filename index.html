@@ -296,6 +296,8 @@
     let draggingCamera=false,lastPointerX=0,lastPointerY=0;
     let joystickActive=false,joystickX=0,joystickY=0,lastMoveSync=0;
     const joystick=$("joystick"),stick=$("stick");
+    const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);container.appendChild(renderer.domElement);
     window.resetCamera=()=>{cameraYaw=0;cameraPitch=.24;cameraDistance=7.5;};
     function updateStick(clientX,clientY){
       const r=joystick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;
@@ -317,8 +319,6 @@
       cameraYaw-=dx*.006;cameraPitch=Math.max(-.05,Math.min(.85,cameraPitch+dy*.004));
     });
     renderer.domElement.addEventListener("wheel",e=>{cameraDistance=Math.max(4,Math.min(12,cameraDistance+e.deltaY*.008));},{passive:true});
-    const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"low-power"});
-    renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.7));renderer.setSize(innerWidth,innerHeight);container.appendChild(renderer.domElement);
     scene.add(new THREE.HemisphereLight(0xeaffdf,0x344a32,1.35));
     const light=new THREE.DirectionalLight(0xfff4d8,1.25);light.position.set(8,14,10);scene.add(light);
     const floorMat=new THREE.MeshStandardMaterial({color:ZONES.jalan.floor,roughness:.88});
